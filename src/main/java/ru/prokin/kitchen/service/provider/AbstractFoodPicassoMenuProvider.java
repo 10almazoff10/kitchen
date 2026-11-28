@@ -228,6 +228,10 @@ public abstract class AbstractFoodPicassoMenuProvider implements RestaurantMenuP
                     continue;
                 }
 
+                if (shouldIgnoreModifierGroup(title, modNode, optionsNode)) {
+                    continue;
+                }
+
                 int min = modNode.path("min").asInt(0);
                 int max = modNode.path("max").asInt(optionsNode.size());
                 boolean required = modNode.path("required").asBoolean(false);
@@ -307,6 +311,36 @@ public abstract class AbstractFoodPicassoMenuProvider implements RestaurantMenuP
                 .variants(variants.isEmpty() ? null : variants)
                 .optionCategories(optionCategories.isEmpty() ? null : optionCategories)
                 .build();
+    }
+
+    /**
+     * Фильтрует служебные группы модификаторов, неактуальные для совместной доставки
+     * (например, выбор «Размещение: В зале / С собой»). Подклассы могут переопределить и расширить логику.
+     */
+    protected boolean shouldIgnoreModifierGroup(String title, JsonNode modNode, JsonNode optionsNode) {
+        String lowerTitle = title != null ? title.toLowerCase(Locale.ROOT) : "";
+        if (lowerTitle.contains("размещен")) {
+            return true;
+        }
+
+        boolean hasNamedOption = false;
+        for (JsonNode opt : optionsNode) {
+            String optName = cleanText(opt.path("name").asText("")).toLowerCase(Locale.ROOT);
+            if (!StringUtils.hasText(optName)) {
+                continue;
+            }
+            hasNamedOption = true;
+            if (extractOptionPrice(opt).compareTo(BigDecimal.ZERO) > 0) {
+                return false;
+            }
+            boolean isPlacementOption = optName.contains("в зале")
+                    || optName.contains("с собой")
+                    || optName.contains("в ресторане");
+            if (!isPlacementOption) {
+                return false;
+            }
+        }
+        return hasNamedOption;
     }
 
     private boolean anyOptionHasPositivePrice(JsonNode optionsNode) {

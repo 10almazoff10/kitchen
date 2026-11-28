@@ -456,12 +456,14 @@
           <div
             v-for="userSummary in sortedUserSummaries"
             :key="userSummary.userId"
+            :data-my-order-card="userSummary.userId === authStore.user?.id ? 'true' : undefined"
             class="bg-white dark:bg-slate-900 border rounded-2xl shadow-xs overflow-hidden transition"
-            :class="
+            :class="[
               userSummary.userId === authStore.user?.id
                 ? 'border-[#274eac]/60 dark:border-blue-500/60 ring-2 ring-[#274eac]/10 dark:ring-blue-500/20'
-                : 'border-slate-200/80 dark:border-slate-800'
-            "
+                : 'border-slate-200/80 dark:border-slate-800',
+              userSummary.userId === authStore.user?.id && landingPulse ? 'order-land-pulse' : '',
+            ]"
           >
             <!-- Шапка карточки участника -->
             <div
@@ -493,7 +495,10 @@
                     </span>
                   </div>
                   <div class="text-xs text-slate-500 dark:text-slate-400">
-                    Блюд: {{ userSummary.items.length }} · Доставка: {{ formatPrice(userSummary.deliveryCost) }}
+                    Блюд: {{ userSummary.items.length }}
+                    <template v-if="userSummary.deliveryCost > 0">
+                      · Доставка: {{ formatPrice(userSummary.deliveryCost) }}
+                    </template>
                   </div>
                 </div>
               </div>
@@ -501,199 +506,198 @@
               <!-- Сумма и действия -->
               <div class="flex flex-wrap items-center gap-3 self-end sm:self-auto">
                 <div class="text-right">
-                  <div class="text-xs text-slate-400 dark:text-slate-500">Итого с доставкой</div>
+                  <div class="text-xs text-slate-400 dark:text-slate-500">
+                    {{ userSummary.deliveryCost > 0 ? 'Итого с доставкой' : 'Итого' }}
+                  </div>
                   <div class="text-base font-extrabold text-slate-900 dark:text-slate-100">
                     {{ formatPrice(userSummary.totalAmount) }}
                   </div>
                 </div>
 
-                  <!-- Кнопка «Оплатить все» для самого участника заказа -->
-                  <div
-                    v-if="userSummary.userId === authStore.user?.id"
-                    class="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700"
+                <!-- Блок действий создателя сбора (isCreator) -->
+                <div v-if="isCreator" class="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700">
+                  <!-- Если оплата проверена -->
+                  <label
+                    v-if="userSummary.allPaidVerified ?? userSummary.paymentVerified"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer select-none bg-emerald-100/80 dark:bg-emerald-950/70 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200"
+                    title="Оплата проверена создателем. Нажмите, чтобы снять отметку"
                   >
+                    <input
+                      type="checkbox"
+                      checked
+                      @change="toggleUserPaymentVerified(userSummary.userId)"
+                      class="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-600 dark:bg-slate-900 cursor-pointer accent-emerald-600"
+                    />
+                    <CheckCheck class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Оплата проверена</span>
+                  </label>
+
+                  <!-- Если оплата ожидает проверки (участник отметил оплату) — интерактивная кнопка подтверждения для создателя! -->
+                  <button
+                    v-else-if="userSummary.allPaid"
+                    @click="toggleUserPaymentVerified(userSummary.userId)"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg transition cursor-pointer bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 shadow-2xs active:scale-95"
+                    title="Оплата ожидает проверки. Нажмите, чтобы подтвердить получение"
+                  >
+                    <Clock class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Ожидает проверки</span>
+                    <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Подтвердить ✓</span>
+                  </button>
+
+                  <!-- Если оплата еще не отмечена участником -->
+                  <template v-else>
+                    <!-- Кнопка «Оплатить все» для собственного заказа создателя -->
                     <button
-                      v-if="!userSummary.allPaid"
-                      @click="markUserPaid(userSummary.userId)"
-                      class="px-2.5 py-1 text-xs font-semibold rounded-lg transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
-                      title="Отметить все свои позиции как оплаченные"
-                    >
-                      Оплатить все
-                    </button>
-                    <span
-                      v-else
-                      class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                      v-if="userSummary.userId === authStore.user?.id"
+                      @click="markUserPaid(userSummary.userId, $event)"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                      title="Отметить свои позиции как оплаченные"
                     >
                       <CheckCircle2 class="w-3.5 h-3.5" />
-                      <span>Оплачено ✓</span>
-                    </span>
-                  </div>
+                      <span>Оплатить все</span>
+                    </button>
 
-                  <!-- Блок действий создателя сбора: чекбокс «Оплата проверена» и «В чек все» -->
-                  <div v-if="isCreator" class="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-700">
+                    <!-- Чекбокс подтверждения оплаты для создателя (если перевели напрямую) -->
                     <label
-                      class="inline-flex items-center gap-2 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer select-none"
-                      :class="
-                        (userSummary.allPaidVerified ?? userSummary.paymentVerified)
-                          ? 'bg-emerald-100/80 dark:bg-emerald-950/70 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
-                          : 'bg-white dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'
-                      "
-                      title="Создатель: подтвердить поступление оплаты от участника"
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer select-none bg-white dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60"
+                      title="Создатель: подтвердить поступление оплаты"
                     >
                       <input
                         type="checkbox"
-                        :checked="userSummary.allPaidVerified ?? userSummary.paymentVerified"
+                        :checked="false"
                         @change="toggleUserPaymentVerified(userSummary.userId)"
-                        class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-600 dark:bg-slate-900 cursor-pointer accent-emerald-600"
+                        class="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-600 dark:bg-slate-900 cursor-pointer accent-emerald-600"
                       />
                       <span>Оплата проверена</span>
                     </label>
+                  </template>
 
-                    <button
-                      @click="markUserAdded(userSummary.userId)"
-                      class="px-2.5 py-1 text-xs font-semibold rounded-lg transition cursor-pointer"
-                      :class="userSummary.allAdded ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300' : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'"
-                      title="Отметить все позиции пользователя в чеке"
-                    >
-                      {{ userSummary.allAdded ? 'В чеке ✓' : 'В чек все' }}
-                    </button>
-                  </div>
-
-                  <!-- Информационный статус для остальных участников (не создатель и не текущий пользователь) -->
-                  <div
-                    v-else-if="userSummary.userId !== authStore.user?.id"
-                    class="flex items-center pl-2 border-l border-slate-200 dark:border-slate-700 text-xs"
+                  <!-- Кнопка «В чек все» для создателя -->
+                  <button
+                    @click="markUserAdded(userSummary.userId)"
+                    class="px-2.5 py-1 text-xs font-semibold rounded-lg transition cursor-pointer"
+                    :class="userSummary.allAdded ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300' : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'"
+                    title="Отметить все позиции пользователя в чеке"
                   >
-                    <span
-                      v-if="userSummary.allPaidVerified ?? userSummary.paymentVerified"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
-                    >
-                      <CheckCheck class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Оплата проверена</span>
-                    </span>
-                    <span
-                      v-else-if="userSummary.allPaid"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
-                    >
-                      <Clock class="w-3.5 h-3.5 text-amber-500" />
-                      <span>Ожидает проверки</span>
-                    </span>
-                    <span
-                      v-else
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                    >
-                      <span>Не оплачено</span>
+                    {{ userSummary.allAdded ? 'В чеке ✓' : 'В чек все' }}
+                  </button>
+                </div>
+
+                <!-- Статус оплаты для обычного участника (НЕ создатель, но это ЕГО заказ) -->
+                <div
+                  v-else-if="userSummary.userId === authStore.user?.id"
+                  class="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-700"
+                >
+                  <span
+                    v-if="userSummary.allPaidVerified ?? userSummary.paymentVerified"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300"
+                  >
+                    <CheckCheck class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Оплата проверена</span>
+                  </span>
+                  <span
+                    v-else-if="userSummary.allPaid"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                  >
+                    <Clock class="w-3.5 h-3.5 text-amber-500" />
+                    <span>Ожидает проверки</span>
+                  </span>
+                  <button
+                    v-else
+                    @click="markUserPaid(userSummary.userId, $event)"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                    title="Отметить все свои позиции как оплаченные"
+                  >
+                    <CheckCircle2 class="w-3.5 h-3.5" />
+                    <span>Оплатить все</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Список блюд этого участника -->
+            <div class="divide-y divide-slate-100 dark:divide-slate-800">
+              <div
+                v-for="item in userSummary.items"
+                :key="item.id"
+                class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm hover:bg-slate-50/40 dark:hover:bg-slate-800/40 transition"
+              >
+                <div class="space-y-1">
+                  <div class="font-medium text-slate-900 dark:text-slate-100">
+                    {{ item.itemDescription }}
+                  </div>
+                  <div class="text-xs text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+                    <template v-if="item.deliveryCost > 0">
+                      <span>{{ formatPrice(item.price) }}</span>
+                      <span>+ {{ formatPrice(item.deliveryCost) }} дост.</span>
+                      <span class="font-semibold text-slate-700 dark:text-slate-300">= {{ formatPrice(item.totalCost) }}</span>
+                    </template>
+                    <span v-else class="font-semibold text-slate-700 dark:text-slate-300">
+                      {{ formatPrice(item.totalCost) }}
                     </span>
                   </div>
                 </div>
-              </div>
 
-              <!-- Список блюд этого участника -->
-              <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                <!-- Правая часть: статусы и действия (видны ТОЛЬКО владельцу позиции или создателю сбора) -->
                 <div
-                  v-for="item in userSummary.items"
-                  :key="item.id"
-                  class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm hover:bg-slate-50/40 dark:hover:bg-slate-800/40 transition"
+                  v-if="userSummary.userId === authStore.user?.id || isCreator"
+                  class="flex flex-wrap items-center gap-2.5"
                 >
-                  <div class="space-y-1">
-                    <div class="font-medium text-slate-900 dark:text-slate-100">
-                      {{ item.itemDescription }}
-                    </div>
-                    <div class="text-xs text-slate-400 dark:text-slate-500 flex items-center gap-2">
-                      <span>{{ formatPrice(item.price) }}</span>
-                      <span v-if="item.deliveryCost > 0">+ {{ formatPrice(item.deliveryCost) }} доставка</span>
-                      <span class="font-semibold text-slate-700 dark:text-slate-300">= {{ formatPrice(item.totalCost) }}</span>
-                    </div>
-                  </div>
+                  <!-- 1. Контрол «В чеке» (виден только создателю) -->
+                  <button
+                    v-if="isCreator"
+                    @click="toggleAdded(item.id)"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer"
+                    :class="
+                      (item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder)
+                        ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-900/60'
+                        : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-dashed border-slate-300 dark:border-slate-700'
+                    "
+                    :title="(item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder) ? 'Позиция в чеке. Нажмите, чтобы убрать' : 'Нажмите, чтобы отметить позицию в чеке ресторана'"
+                  >
+                    <CheckCircle2 v-if="item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder" class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <Circle v-else class="w-3.5 h-3.5" />
+                    <span>{{ (item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder) ? 'В чеке' : 'В чек' }}</span>
+                  </button>
 
-                  <!-- Статусы: Оплачено, Проверено, В чеке, Оценка, Действия -->
-                  <div class="flex flex-wrap items-center gap-3">
-                    <!-- Кнопка «Оплачено» интерактивна ТОЛЬКО для владельца позиции -->
+                  <!-- 2. Статус оплаты позиции (для владельца) -->
+                  <template v-if="userSummary.userId === authStore.user?.id">
+                    <span
+                      v-if="item.paidVerified ?? item.isPaidVerified ?? item.paymentVerified"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60"
+                      title="Оплата позиции проверена"
+                    >
+                      <CheckCheck class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Оплачено</span>
+                    </span>
+
                     <button
-                      v-if="userSummary.userId === authStore.user?.id"
+                      v-else-if="item.paid ?? item.isPaid"
                       @click="togglePaid(item.id)"
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer"
-                      :class="
-                        (item.paid ?? item.isPaid)
-                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900/60'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                      "
-                      title="Нажмите, чтобы изменить статус оплаты своего блюда"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 transition cursor-pointer"
+                      title="Оплачено. Нажмите, чтобы изменить статус"
                     >
-                      <CheckCircle2 v-if="item.paid ?? item.isPaid" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <Circle v-else class="w-3.5 h-3.5 text-slate-400" />
-                      <span>{{ (item.paid ?? item.isPaid) ? 'Оплачено' : 'Не оплачено' }}</span>
+                      <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Оплачено</span>
                     </button>
 
-                    <!-- Для чужих блюд статус оплаты статичен (некликабелен) -->
-                    <span
-                      v-else
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium select-none"
-                      :class="
-                        (item.paid ?? item.isPaid)
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-100 dark:border-emerald-800/50'
-                          : 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500'
-                      "
-                    >
-                      <CheckCircle2 v-if="item.paid ?? item.isPaid" class="w-3.5 h-3.5 text-emerald-600/70 dark:text-emerald-400/70" />
-                      <Circle v-else class="w-3.5 h-3.5 text-slate-300 dark:text-slate-600" />
-                      <span>{{ (item.paid ?? item.isPaid) ? 'Оплачено' : 'Не оплачено' }}</span>
-                    </span>
-
-                    <!-- Чекбокс проверки оплаты на уровне позиции (для создателя) -->
-                    <label
-                      v-if="isCreator"
-                      class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-xs font-medium cursor-pointer transition border border-transparent select-none"
-                      :class="
-                        (item.paidVerified ?? item.isPaidVerified ?? item.paymentVerified)
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                          : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      "
-                      title="Создатель: подтвердить оплату этой позиции"
-                    >
-                      <input
-                        type="checkbox"
-                        :checked="item.paidVerified ?? item.isPaidVerified ?? item.paymentVerified"
-                        @change="togglePaymentVerified(item.id)"
-                        class="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 dark:border-slate-600 dark:bg-slate-900 cursor-pointer accent-emerald-600"
-                      />
-                      <span>Проверено</span>
-                    </label>
-
-                    <!-- Индикатор проверки оплаты для остальных пользователей -->
-                    <span
-                      v-else-if="item.paidVerified ?? item.isPaidVerified ?? item.paymentVerified"
-                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60"
-                      title="Оплата позиции проверена создателем"
-                    >
-                      <CheckCheck class="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                      <span>Проверено</span>
-                    </span>
-
-                    <!-- Чекбокс / кнопка В чеке -->
                     <button
-                      v-if="isCreator"
-                      @click="toggleAdded(item.id)"
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer"
-                      :class="
-                        (item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder)
-                          ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-900/60'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                      "
+                      v-else
+                      @click="togglePaid(item.id, $event, true)"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70 transition cursor-pointer"
+                      title="Отметить как оплаченное"
                     >
-                      <CheckCircle2 v-if="item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder" class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                      <Circle v-else class="w-3.5 h-3.5 text-slate-400" />
-                      <span>{{ (item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder) ? 'В чеке' : 'Не в чеке' }}</span>
+                      <Circle class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Оплатить</span>
                     </button>
-                    <span
-                      v-else-if="item.addedToRestaurantOrder ?? item.isAddedToRestaurantOrder"
-                      class="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
-                    >
-                      В чеке
-                    </span>
+                  </template>
 
-                  <!-- Звёздочки рейтинга (1-5) -->
-                  <div class="flex items-center gap-0.5" title="Оцените блюдо">
+                  <!-- 4. Звёздочки рейтинга (только для владельца позиции и ТОЛЬКО после завершения заказа) -->
+                  <div
+                    v-if="userSummary.userId === authStore.user?.id && isOrderClosed"
+                    class="flex items-center gap-0.5 pl-1"
+                    title="Оцените блюдо"
+                  >
                     <button
                       v-for="star in 5"
                       :key="star"
@@ -702,7 +706,7 @@
                       class="p-0.5 transition cursor-pointer hover:scale-110"
                     >
                       <Star
-                        class="w-4 h-4"
+                        class="w-3.5 h-3.5"
                         :class="
                           (item.rating || 0) >= star
                             ? 'text-amber-400 fill-amber-400'
@@ -712,18 +716,23 @@
                     </button>
                   </div>
 
-                  <!-- Действия владельца позиции -->
-                  <div v-if="canEditItem(item)" class="flex items-center gap-1 pl-2 border-l border-slate-200 dark:border-slate-700">
+                  <!-- 5. Действия: редактирование (владелец) и удаление (владелец или создатель) -->
+                  <div
+                    v-if="canEditItem(item) || canDeleteItem(item)"
+                    class="flex items-center gap-1 pl-1.5 border-l border-slate-200 dark:border-slate-700"
+                  >
                     <button
+                      v-if="canEditItem(item)"
                       @click="openEditModal(item)"
-                      class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                      class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                       title="Редактировать блюдо"
                     >
                       <Pencil class="w-3.5 h-3.5" />
                     </button>
                     <button
+                      v-if="canDeleteItem(item)"
                       @click="deleteItem(item.id)"
-                      class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
+                      class="p-1 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition cursor-pointer"
                       title="Удалить блюдо"
                     >
                       <Trash2 class="w-3.5 h-3.5" />
@@ -917,12 +926,13 @@
     </div>
 
     <!-- Модальное окно: Каталог меню ресторана -->
-    <div
-      v-if="showMenuCatalogModal"
-      class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/60 backdrop-blur-xs"
-      @click.self="showMenuCatalogModal = false"
-    >
-      <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
+    <Teleport to="body">
+      <div
+        v-if="showMenuCatalogModal"
+        class="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-xs"
+        @click.self="showMenuCatalogModal = false"
+      >
+        <div class="bg-white dark:bg-slate-900 rounded-3xl max-w-4xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
         <!-- Шапка каталога -->
         <div class="p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800 space-y-4">
           <div class="flex items-center justify-between">
@@ -939,12 +949,36 @@
                 </p>
               </div>
             </div>
-            <button
-              @click="showMenuCatalogModal = false"
-              class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-            >
-              <X class="w-5 h-5" />
-            </button>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                data-catalog-order-badge
+                @click="showMenuCatalogModal = false"
+                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer"
+                :class="[
+                  myOrderSummary
+                    ? 'bg-[#eff4fe] dark:bg-blue-950/60 border-[#bfdbfe] dark:border-blue-800/70 text-[#274eac] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400',
+                  landingPulse ? 'order-land-pulse' : '',
+                ]"
+                title="Перейти к вашему заказу"
+              >
+                <ShoppingBag class="w-3.5 h-3.5" />
+                <span class="hidden sm:inline">Ваш заказ</span>
+                <span
+                  v-if="myOrderSummary"
+                  class="px-1.5 py-0.5 rounded-md bg-[#274eac] text-white font-mono text-[11px] font-bold"
+                >
+                  {{ myOrderSummary.items.length }} · {{ formatPrice(myOrderSummary.totalAmount) }}
+                </span>
+              </button>
+              <button
+                @click="showMenuCatalogModal = false"
+                class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              >
+                <X class="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           <!-- Строка поиска по меню -->
@@ -999,7 +1033,12 @@
               class="border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 flex flex-col justify-between hover:border-[#bfdbfe] dark:hover:border-blue-800/80 hover:shadow-md transition bg-white dark:bg-slate-800/60 group"
             >
               <div class="space-y-2">
-                <div class="relative w-full aspect-4/3 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-700/60">
+                <button
+                  type="button"
+                  @click="openDishCustomizer(dish)"
+                  class="relative block w-full aspect-4/3 rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-700/60 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#274eac]/40"
+                  :title="`Открыть настройку: ${dish.title || dish.name}`"
+                >
                   <img
                     v-if="dish.imageUrl"
                     :src="dish.imageUrl"
@@ -1016,8 +1055,11 @@
                   >
                     {{ dish.weight }}
                   </span>
-                </div>
-                <div>
+                </button>
+                <div
+                  @click="openDishCustomizer(dish)"
+                  class="cursor-pointer"
+                >
                   <div class="text-xs text-slate-400 font-medium">{{ dish.category }}</div>
                   <h4 class="font-bold text-slate-900 dark:text-slate-100 text-sm line-clamp-1 group-hover:text-[#274eac] dark:group-hover:text-blue-300">
                     {{ dish.title || dish.name }}
@@ -1045,7 +1087,8 @@
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </Teleport>
 
     <!-- Модальное окно: Настройка параметров блюда (размер, соус, добавки и др.) -->
     <DishCustomizerModal
@@ -1054,11 +1097,37 @@
       @close="showCustomizerModal = false"
       @add="onCustomizerAdd"
     />
+
+    <!-- Летающая пилюля при добавлении блюда -->
+    <Teleport to="body">
+      <div
+        v-if="flyingPill"
+        ref="flyingPillRef"
+        class="fixed top-0 left-0 z-[70] pointer-events-none will-change-transform"
+        :style="{ transform: `translate3d(${flyingPill.startX}px, ${flyingPill.startY}px, 0) translate(-50%, -50%)` }"
+      >
+        <div class="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-[#274eac] text-white shadow-2xl shadow-[#274eac]/40 border border-white/25 text-xs font-semibold max-w-[280px]">
+          <img
+            v-if="flyingPill.imageUrl"
+            :src="flyingPill.imageUrl"
+            alt=""
+            class="w-6 h-6 rounded-full object-cover shrink-0 bg-white/10"
+          />
+          <div v-else class="w-6 h-6 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+            <UtensilsCrossed class="w-3.5 h-3.5" />
+          </div>
+          <span class="truncate">{{ flyingPill.title }}</span>
+          <span class="px-1.5 py-0.5 rounded-full bg-white/20 font-mono text-[11px] shrink-0">
+            {{ flyingPill.price }} ₽
+          </span>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { useOrderStore } from '@/stores/orders';
 import { useAuthStore } from '@/stores/auth';
@@ -1100,6 +1169,7 @@ import {
   Search,
   X,
   SlidersHorizontal,
+  ShoppingBag,
 } from 'lucide-vue-next';
 
 const route = useRoute();
@@ -1125,6 +1195,95 @@ const sortedUserSummaries = computed(() => {
     return 0;
   });
 });
+
+const myOrderSummary = computed(() => {
+  const currentUserId = authStore.user?.id;
+  if (!currentUserId || !orderDetail.value?.userSummaries) return null;
+  return orderDetail.value.userSummaries.find((s) => s.userId === currentUserId) || null;
+});
+
+interface FlyingPillState {
+  title: string;
+  imageUrl?: string;
+  price: number;
+  startX: number;
+  startY: number;
+}
+
+const flyingPill = ref<FlyingPillState | null>(null);
+const flyingPillRef = ref<HTMLElement | null>(null);
+const landingPulse = ref(false);
+
+async function launchFlyingPill(meta: FlyingPillState) {
+  flyingPill.value = meta;
+  await nextTick();
+
+  const el = flyingPillRef.value;
+  if (!el) {
+    flyingPill.value = null;
+    return;
+  }
+
+  // Цель перелёта: бейдж «Ваш заказ» в открытом каталоге или карточка «Ваш заказ» на странице
+  const targetEl = showMenuCatalogModal.value
+    ? (document.querySelector('[data-catalog-order-badge]') as HTMLElement | null)
+    : (document.querySelector('[data-my-order-card="true"]') as HTMLElement | null);
+
+  let endX = window.innerWidth / 2;
+  let endY = window.innerHeight - 100;
+  if (targetEl) {
+    const rect = targetEl.getBoundingClientRect();
+    endX = rect.left + rect.width / 2;
+    endY = rect.top + rect.height / 2;
+  }
+
+  const anim = el.animate(
+    [
+      {
+        transform: `translate3d(${meta.startX}px, ${meta.startY}px, 0) translate(-50%, -50%) scale(0.75)`,
+        opacity: 0,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+      {
+        transform: `translate3d(${meta.startX}px, ${meta.startY - 10}px, 0) translate(-50%, -50%) scale(1.22)`,
+        opacity: 1,
+        offset: 0.34,
+        easing: 'ease-in-out',
+      },
+      {
+        transform: `translate3d(${meta.startX}px, ${meta.startY - 12}px, 0) translate(-50%, -50%) scale(1.2)`,
+        opacity: 1,
+        offset: 0.42,
+        easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      },
+      {
+        transform: `translate3d(${endX}px, ${endY}px, 0) translate(-50%, -50%) scale(0.55)`,
+        opacity: 1,
+        offset: 0.9,
+        easing: 'ease-in',
+      },
+      {
+        transform: `translate3d(${endX}px, ${endY}px, 0) translate(-50%, -50%) scale(0.25)`,
+        opacity: 0,
+      },
+    ],
+    {
+      duration: 1550,
+      fill: 'forwards',
+    }
+  );
+
+  anim.onfinish = () => {
+    flyingPill.value = null;
+    landingPulse.value = false;
+    requestAnimationFrame(() => {
+      landingPulse.value = true;
+      setTimeout(() => {
+        landingPulse.value = false;
+      }, 600);
+    });
+  };
+}
 
 const isCreator = computed(() => {
   return (
@@ -1327,6 +1486,13 @@ function selectMenuItem(dish: ParsedMenuItemDto) {
   showMenuCatalogModal.value = false;
 }
 
+function openDishCustomizer(dish: ParsedMenuItemDto) {
+  customizingDish.value = dish;
+  showCustomizerModal.value = true;
+  showMenuDropdown.value = false;
+  showMenuQuickDropdown.value = false;
+}
+
 async function onSelectDish(dish: ParsedMenuItemDto) {
   const hasVariants = dish.variants && dish.variants.length > 0;
   const hasOptions = dish.optionCategories && dish.optionCategories.length > 0;
@@ -1379,9 +1545,28 @@ async function onSelectDish(dish: ParsedMenuItemDto) {
   }
 }
 
-async function onCustomizerAdd(item: { itemDescription: string; price: number; externalData?: string }) {
-  showCustomizerModal.value = false;
-  customizingDish.value = null;
+async function onCustomizerAdd(item: {
+  itemDescription: string;
+  price: number;
+  externalData?: string;
+  flyMeta?: {
+    title: string;
+    imageUrl?: string;
+    price: number;
+    startX: number;
+    startY: number;
+  };
+}) {
+  if (item.flyMeta) {
+    launchFlyingPill(item.flyMeta);
+    setTimeout(() => {
+      showCustomizerModal.value = false;
+      customizingDish.value = null;
+    }, 360);
+  } else {
+    showCustomizerModal.value = false;
+    customizingDish.value = null;
+  }
 
   addingItem.value = true;
   try {
@@ -1502,7 +1687,120 @@ async function submitManualItem() {
   }
 }
 
-async function togglePaid(itemId: number) {
+function spawnPayCoins(event?: MouseEvent) {
+  if (typeof document === 'undefined') return;
+
+  let originX = window.innerWidth / 2;
+  let originY = window.innerHeight / 2;
+  if (event?.currentTarget instanceof HTMLElement) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    originX = rect.left + rect.width / 2;
+    originY = rect.top + rect.height / 2;
+  } else if (event) {
+    originX = event.clientX;
+    originY = event.clientY;
+  }
+
+  const container = document.createElement('div');
+  container.style.cssText =
+    'position:fixed;inset:0;pointer-events:none;z-index:80;overflow:hidden;';
+  document.body.appendChild(container);
+
+  const count = 26;
+  const gravity = 820; // px/s^2
+
+  for (let i = 0; i < count; i++) {
+    const isCoin = i < 16;
+    const el = document.createElement('span');
+
+    if (isCoin) {
+      el.textContent = '₽';
+      el.style.cssText = `
+        position:fixed;
+        left:${originX}px;
+        top:${originY}px;
+        width:20px;
+        height:20px;
+        margin-left:-10px;
+        margin-top:-10px;
+        border-radius:9999px;
+        background:linear-gradient(135deg,#fde047,#f59e0b);
+        color:#78350f;
+        border:1.5px solid #fef08a;
+        box-shadow:0 2px 6px rgba(245,158,11,0.45);
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        font-size:11px;
+        font-weight:800;
+        opacity:0;
+        will-change:transform,opacity;
+      `;
+    } else {
+      el.textContent = Math.random() > 0.4 ? '✦' : '•';
+      const isEmerald = Math.random() > 0.35;
+      el.style.cssText = `
+        position:fixed;
+        left:${originX}px;
+        top:${originY}px;
+        margin-left:-6px;
+        margin-top:-6px;
+        color:${isEmerald ? '#10b981' : '#fbbf24'};
+        font-size:${11 + Math.round(Math.random() * 5)}px;
+        font-weight:800;
+        opacity:0;
+        will-change:transform,opacity;
+      `;
+    }
+
+    container.appendChild(el);
+
+    // Фонтан: вылет вверх в конусе ±36° с параболической гравитацией
+    const spreadDeg = (Math.random() * 72 - 36);
+    const angleRad = (-90 + spreadDeg) * (Math.PI / 180);
+    const speed = 260 + Math.random() * 190; // px/s
+    const vx = Math.cos(angleRad) * speed;
+    const vy = Math.sin(angleRad) * speed;
+    const totalSpin = (vx >= 0 ? 1 : -1) * (180 + Math.random() * 260);
+    const peakScale = 0.85 + Math.random() * 0.3;
+    const delay = Math.round(Math.random() * 240);
+    const durationSec = 0.95 + Math.random() * 0.35;
+
+    const steps = 12;
+    const keyframes: Keyframe[] = [];
+    for (let s = 0; s <= steps; s++) {
+      const p = s / steps;
+      const t = p * durationSec;
+      const x = vx * t;
+      const y = vy * t + 0.5 * gravity * t * t;
+      const rot = totalSpin * p;
+      const scale = p < 0.15 ? 0.4 + (p / 0.15) * (peakScale - 0.4) : peakScale * (1 - p * 0.25);
+      const opacity = p < 0.08 ? p / 0.08 : p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1;
+
+      keyframes.push({
+        transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(2)}) rotate(${rot.toFixed(0)}deg)`,
+        opacity: Number(opacity.toFixed(2)),
+        offset: p,
+      });
+    }
+
+    el.animate(keyframes, {
+      duration: Math.round(durationSec * 1000),
+      delay,
+      easing: 'linear',
+      fill: 'both',
+    });
+  }
+
+  setTimeout(() => {
+    container.remove();
+  }, 1700);
+}
+
+async function togglePaid(itemId: number, event?: MouseEvent, celebrate = false) {
+  if (celebrate) {
+    spawnPayCoins(event);
+  }
   try {
     await orderStore.togglePaid(itemId);
   } catch (err: any) {
@@ -1527,9 +1825,13 @@ async function rateItem(itemId: number, rating: number) {
   }
 }
 
-async function markUserPaid(userId: number) {
+async function markUserPaid(userId: number, event?: MouseEvent) {
+  spawnPayCoins(event);
   try {
     await orderStore.markUserPaid(orderId, userId);
+    if (isCreator.value && userId === authStore.user?.id) {
+      await orderStore.toggleUserPaymentVerified(orderId, userId);
+    }
     toastStore.success('Оплата отмечена');
   } catch (err: any) {
     toastStore.error(err.response?.data?.message || 'Ошибка отметки оплаты');
@@ -1566,6 +1868,14 @@ function canEditItem(item: OrderItemResponse) {
   return (
     authStore.user &&
     authStore.user.id === item.userId &&
+    !isOrderClosed.value
+  );
+}
+
+function canDeleteItem(item: OrderItemResponse) {
+  return (
+    authStore.user &&
+    (authStore.user.id === item.userId || isCreator.value) &&
     !isOrderClosed.value
   );
 }
@@ -1635,3 +1945,24 @@ async function confirmUpdateComment() {
 
 onMounted(loadOrder);
 </script>
+
+<style scoped>
+@keyframes order-land-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(39, 78, 172, 0.45);
+  }
+  40% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 10px rgba(39, 78, 172, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(39, 78, 172, 0);
+  }
+}
+
+.order-land-pulse {
+  animation: order-land-pulse 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+</style>

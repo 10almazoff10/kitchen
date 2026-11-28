@@ -30,10 +30,12 @@ public class OrderController {
     @GetMapping("/closed")
     public ResponseEntity<Page<OrderResponse>> getClosedOrders(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "false") boolean onlyMy,
+            @AuthenticationPrincipal User user
     ) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("deadlineTime").descending());
-        return ResponseEntity.ok(orderService.getClosedOrders(pageable));
+        return ResponseEntity.ok(orderService.getClosedOrders(pageable, onlyMy, user));
     }
 
     @GetMapping("/{id}")

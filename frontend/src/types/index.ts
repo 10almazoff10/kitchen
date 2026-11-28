@@ -43,6 +43,7 @@ export interface OrderItemResponse {
   paidVerified?: boolean;
   paymentVerified?: boolean;
   createdDate?: string;
+  orderDeadlineTime?: string;
   rating?: number | null;
   externalData?: string;
 }

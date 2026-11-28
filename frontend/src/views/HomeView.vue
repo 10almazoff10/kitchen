@@ -73,10 +73,16 @@
             :key="item.id"
             class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white/80 dark:bg-slate-800/80 p-3 rounded-xl border border-rose-100 dark:border-slate-700/60 text-sm"
           >
-            <div class="flex items-center gap-2.5">
-              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
               <span class="font-medium text-slate-800 dark:text-slate-200">{{ item.itemDescription }}</span>
               <span class="text-xs text-slate-400">· Заказ #{{ item.orderId }}</span>
+              <span
+                v-if="item.orderDeadlineTime || item.createdDate"
+                class="text-xs text-slate-400 dark:text-slate-500"
+              >
+                · {{ formatDateTime(item.orderDeadlineTime || item.createdDate) }}
+              </span>
             </div>
 
             <div class="flex items-center justify-between sm:justify-end gap-4">

@@ -39,12 +39,12 @@ export const useOrderStore = defineStore('orders', () => {
     }
   }
 
-  async function fetchClosedOrders(page = 0, size = 10) {
+  async function fetchClosedOrders(page = 0, size = 10, onlyMy = false) {
     loading.value = true;
     error.value = null;
     try {
       const response = await api.get<Page<OrderResponse>>('/orders/closed', {
-        params: { page, size },
+        params: { page, size, onlyMy },
       });
       closedOrders.value = response.data;
       return response.data;

@@ -97,8 +97,11 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
             // 1. Получаем карту категорий
             Map<String, String> categoryMap = fetchCategoryMap(cityId);
 
-            // 2. Получаем каталог блюд по категориям
-            List<ParsedMenuItemDto> items = fetchProducts(cityId, categoryMap);
+            // 2. Получаем карту весов опций (например, вес дефолтного соуса для каждого размера)
+            Map<String, List<WeightEntry>> weightMap = fetchWeightMap(cityId);
+
+            // 3. Получаем каталог блюд по категориям
+            List<ParsedMenuItemDto> items = fetchProducts(cityId, categoryMap, weightMap);
 
             logger.info("Fetched {} products from Grilnica API for cityId: {}", items.size(), cityId);
             menuCache.put(cityId, new CachedMenu(items, Instant.now().plus(MENU_CACHE_TTL)));
@@ -194,7 +197,50 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
         return map;
     }
 
-    private List<ParsedMenuItemDto> fetchProducts(String cityId, Map<String, String> categoryMap) {
+    private Map<String, List<WeightEntry>> fetchWeightMap(String cityId) {
+        Map<String, List<WeightEntry>> map = new HashMap<>();
+        try {
+            String responseJson = restClient.get()
+                    .uri("/product/weight-map?cityId={cityId}", cityId)
+                    .retrieve()
+                    .body(String.class);
+
+            if (StringUtils.hasText(responseJson)) {
+                JsonNode root = objectMapper.readTree(responseJson);
+                if (root.isObject()) {
+                    Iterator<Map.Entry<String, JsonNode>> fields = root.fields();
+                    while (fields.hasNext()) {
+                        Map.Entry<String, JsonNode> field = fields.next();
+                        JsonNode arr = field.getValue();
+                        if (arr != null && arr.isArray()) {
+                            List<WeightEntry> entries = new ArrayList<>();
+                            for (JsonNode entryNode : arr) {
+                                String dependsOn = entryNode.path("dependsOnObjectId").isNull()
+                                        ? null
+                                        : entryNode.path("dependsOnObjectId").asText(null);
+                                if (entryNode.hasNonNull("weight") && entryNode.path("weight").isNumber()) {
+                                    entries.add(new WeightEntry(dependsOn, entryNode.path("weight").asDouble()));
+                                }
+                            }
+                            if (!entries.isEmpty()) {
+                                map.put(field.getKey(), entries);
+                            }
+                        }
+                    }
+                }
+            }
+            logger.debug("Fetched {} weight-map entries for cityId: {}", map.size(), cityId);
+        } catch (Exception e) {
+            logger.warn("Failed to fetch weight map for cityId: {}, continuing without option weights: {}", cityId, e.getMessage());
+        }
+        return map;
+    }
+
+    private List<ParsedMenuItemDto> fetchProducts(
+            String cityId,
+            Map<String, String> categoryMap,
+            Map<String, List<WeightEntry>> weightMap
+    ) {
         List<ParsedMenuItemDto> result = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
 
@@ -219,7 +265,7 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
                     JsonNode productsArray = field.getValue();
                     if (productsArray != null && productsArray.isArray()) {
                         for (JsonNode prod : productsArray) {
-                            ParsedMenuItemDto item = mapProductToDto(prod, categoryName);
+                            ParsedMenuItemDto item = mapProductToDto(prod, categoryName, weightMap);
                             if (item != null && (item.getExternalId() == null || seenIds.add(item.getExternalId()))) {
                                 result.add(item);
                             }
@@ -234,7 +280,7 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
         return result;
     }
 
-    private ParsedMenuItemDto mapProductToDto(JsonNode prod, String categoryName) {
+    ParsedMenuItemDto mapProductToDto(JsonNode prod, String categoryName, Map<String, List<WeightEntry>> weightMap) {
         if (prod == null || !prod.has("name")) {
             return null;
         }
@@ -269,12 +315,12 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
 
         String productId = prod.path("productId").asText(null);
 
-        String weightStr = formatWeight(prod.path("weight"));
-
         // 1. Парсим категории опций и опции
         Map<String, String> optionIdToNameMap = new HashMap<>();
         List<ru.prokin.kitchen.dto.MenuItemOptionCategoryDto> optionCategoryDtos = new ArrayList<>();
         Set<String> variantCategoryIds = new HashSet<>();
+        List<String> defaultNonVariantOptionIds = new ArrayList<>();
+        List<String> allDefaultOptionIds = new ArrayList<>();
         JsonNode optCatsArray = prod.path("optionCategories");
         if (optCatsArray.isArray()) {
             for (JsonNode catNode : optCatsArray) {
@@ -301,6 +347,12 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
 
                         BigDecimal optPrice = BigDecimal.valueOf(opt.path("price").asDouble(0));
                         boolean isDefault = opt.path("restrictions").path("isDefault").asBoolean(false);
+                        if (isDefault && StringUtils.hasText(optId)) {
+                            allDefaultOptionIds.add(optId);
+                            if (!isVariantDef) {
+                                defaultNonVariantOptionIds.add(optId);
+                            }
+                        }
 
                         options.add(ru.prokin.kitchen.dto.MenuItemOptionDto.builder()
                                 .id(optId)
@@ -326,6 +378,14 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
             }
         }
 
+        // Базовый вес блюда с учётом дефолтных опций
+        String weightStr = null;
+        JsonNode prodWeightNode = prod.path("weight");
+        if (prodWeightNode != null && !prodWeightNode.isNull() && prodWeightNode.isNumber() && prodWeightNode.asDouble(0) > 0) {
+            double totalProdWeight = prodWeightNode.asDouble(0) + calculateOptionsWeight(allDefaultOptionIds, weightMap);
+            weightStr = formatWeightValue(totalProdWeight);
+        }
+
         // 2. Парсим варианты продукта (размеры / порции)
         List<ru.prokin.kitchen.dto.MenuItemVariantDto> variantDtos = new ArrayList<>();
         JsonNode variantsArray = prod.path("productVariants");
@@ -336,20 +396,31 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
                 if (vPriceVal <= 0) continue;
 
                 BigDecimal vPrice = BigDecimal.valueOf(vPriceVal);
-                String vWeight = formatWeight(v.path("weight"));
 
                 // Определяем имя варианта (например "M", "L", "XXL" из сопоставления optionIds)
                 String vName = null;
+                List<String> activeOptionIds = new ArrayList<>(defaultNonVariantOptionIds);
                 JsonNode optionIdsArray = v.path("optionIds");
                 if (optionIdsArray.isArray() && !optionIdsArray.isEmpty()) {
                     for (JsonNode optIdNode : optionIdsArray) {
                         String optId = optIdNode.asText();
-                        if (optionIdToNameMap.containsKey(optId)) {
+                        if (StringUtils.hasText(optId)) {
+                            activeOptionIds.add(optId);
+                        }
+                        if (vName == null && optionIdToNameMap.containsKey(optId)) {
                             vName = optionIdToNameMap.get(optId);
-                            break;
                         }
                     }
                 }
+
+                // Считаем итоговый вес варианта: базовый вес варианта + вес дефолтных опций (с учётом dependsOnObjectId)
+                String vWeight = null;
+                JsonNode vWeightNode = v.path("weight");
+                if (vWeightNode != null && !vWeightNode.isNull() && vWeightNode.isNumber() && vWeightNode.asDouble(0) > 0) {
+                    double totalVariantWeight = vWeightNode.asDouble(0) + calculateOptionsWeight(activeOptionIds, weightMap);
+                    vWeight = formatWeightValue(totalVariantWeight);
+                }
+
                 if (!StringUtils.hasText(vName)) {
                     vName = v.path("name").asText(null);
                 }
@@ -392,19 +463,52 @@ public class GrilnicaMenuProvider implements RestaurantMenuProvider {
                 .build();
     }
 
-    private String formatWeight(JsonNode weightNode) {
-        if (weightNode != null && !weightNode.isNull() && weightNode.isNumber()) {
-            double weightVal = weightNode.asDouble();
-            if (weightVal > 0) {
-                if (weightVal < 5) {
-                    return Math.round(weightVal * 1000) + " г";
-                } else {
-                    return Math.round(weightVal) + " г";
+    private double calculateOptionsWeight(List<String> activeOptionIds, Map<String, List<WeightEntry>> weightMap) {
+        if (activeOptionIds == null || activeOptionIds.isEmpty() || weightMap == null || weightMap.isEmpty()) {
+            return 0.0;
+        }
+        Set<String> activeSet = new HashSet<>(activeOptionIds);
+        double total = 0.0;
+        for (String optId : activeOptionIds) {
+            List<WeightEntry> entries = weightMap.get(optId);
+            if (entries == null || entries.isEmpty()) {
+                continue;
+            }
+            Double matchedWeight = null;
+            for (WeightEntry entry : entries) {
+                if (entry.dependsOnObjectId() != null && activeSet.contains(entry.dependsOnObjectId())) {
+                    matchedWeight = entry.weight();
+                    break;
                 }
+            }
+            if (matchedWeight == null) {
+                for (WeightEntry entry : entries) {
+                    if (entry.dependsOnObjectId() == null) {
+                        matchedWeight = entry.weight();
+                        break;
+                    }
+                }
+            }
+            if (matchedWeight != null) {
+                total += matchedWeight;
+            }
+        }
+        return total;
+    }
+
+    private String formatWeightValue(double weightVal) {
+        if (weightVal > 0) {
+            if (weightVal < 5) {
+                return Math.round(weightVal * 1000) + " г";
+            } else {
+                return Math.round(weightVal) + " г";
             }
         }
         return null;
     }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record WeightEntry(String dependsOnObjectId, Double weight) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record CityDto(String cityId, String name, String alias) {}

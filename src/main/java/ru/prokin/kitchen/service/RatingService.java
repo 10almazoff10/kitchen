@@ -14,6 +14,8 @@ import java.util.stream.Collectors;
 @Service
 public class RatingService {
 
+    private static final int TOP_LIMIT = 10;
+
     @Autowired
     private UserOrderRepository userOrderRepo;
 
@@ -21,7 +23,7 @@ public class RatingService {
         LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
         List<Object[]> results = userOrderRepo.findTopSpentByUserInPeriod(startOfMonth);
         return results.stream()
-                .limit(3)
+                .limit(TOP_LIMIT)
                 .map(obj -> new RatingItem((User) obj[0], (BigDecimal) obj[1]))
                 .collect(Collectors.toList());
     }
@@ -30,7 +32,7 @@ public class RatingService {
         LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
         List<Object[]> results = userOrderRepo.findTopOrdersByUserInPeriod(startOfMonth);
         return results.stream()
-                .limit(3)
+                .limit(TOP_LIMIT)
                 .map(obj -> new RatingItem((User) obj[0], ((Number) obj[1]).longValue()))
                 .collect(Collectors.toList());
     }
@@ -38,7 +40,7 @@ public class RatingService {
     public List<RatingItem> getTopSpentAllTime() {
         List<Object[]> results = userOrderRepo.findTopSpentByUserAllTime();
         return results.stream()
-                .limit(3)
+                .limit(TOP_LIMIT)
                 .map(obj -> new RatingItem((User) obj[0], (BigDecimal) obj[1]))
                 .collect(Collectors.toList());
     }
@@ -46,7 +48,7 @@ public class RatingService {
     public List<RatingItem> getTopOrdersAllTime() {
         List<Object[]> results = userOrderRepo.findTopOrdersByUserAllTime();
         return results.stream()
-                .limit(3)
+                .limit(TOP_LIMIT)
                 .map(obj -> new RatingItem((User) obj[0], ((Number) obj[1]).longValue()))
                 .collect(Collectors.toList());
     }

@@ -19,7 +19,40 @@
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Фильтр: Все / Мои заказы -->
+        <div
+          class="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80"
+          role="group"
+          aria-label="Фильтр истории заказов"
+        >
+          <button
+            type="button"
+            @click="setOnlyMy(false)"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
+            :class="
+              !onlyMy
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            "
+          >
+            Все заказы
+          </button>
+          <button
+            type="button"
+            @click="setOnlyMy(true)"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
+            :class="
+              onlyMy
+                ? 'bg-white dark:bg-slate-900 text-[#274eac] dark:text-blue-400 shadow-2xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            "
+          >
+            <UserCheck class="w-3.5 h-3.5" />
+            <span>Мои заказы</span>
+          </button>
+        </div>
+
         <button
           @click="loadData"
           title="Обновить список"
@@ -43,11 +76,26 @@
       <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-4">
         <Archive class="w-8 h-8" />
       </div>
-      <h3 class="text-lg font-bold text-slate-800 dark:text-slate-200">В архиве пока нет завершённых заказов</h3>
+      <h3 class="text-lg font-bold text-slate-800 dark:text-slate-200">
+        {{ onlyMy ? 'Вы пока не участвовали в завершённых заказах' : 'В архиве пока нет завершённых заказов' }}
+      </h3>
       <p class="text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1 mb-6">
-        Когда один из активных заказов будет закрыт создателем, он появится здесь.
+        {{
+          onlyMy
+            ? 'Здесь появятся завершённые заказы, в которых вы добавляли блюда.'
+            : 'Когда один из активных заказов будет закрыт создателем, он появится здесь.'
+        }}
       </p>
+      <button
+        v-if="onlyMy"
+        type="button"
+        @click="setOnlyMy(false)"
+        class="inline-flex items-center gap-2 bg-[#274eac] hover:bg-[#1f3f8d] text-white font-semibold px-5 py-2.5 rounded-xl shadow-xs transition-all active:scale-95 text-sm cursor-pointer"
+      >
+        <span>Показать все заказы</span>
+      </button>
       <router-link
+        v-else
         to="/"
         class="inline-flex items-center gap-2 bg-[#274eac] hover:bg-[#1f3f8d] text-white font-semibold px-5 py-2.5 rounded-xl shadow-xs transition-all active:scale-95 text-sm"
       >
@@ -157,15 +205,24 @@ import {
   ArrowRight,
   RefreshCw,
   Loader2,
+  UserCheck,
 } from 'lucide-vue-next';
 
 const orderStore = useOrderStore();
 const { closedOrders, loading } = storeToRefs(orderStore);
 
 const closedPage = ref(0);
+const onlyMy = ref(false);
 
 async function loadData() {
-  await orderStore.fetchClosedOrders(closedPage.value, 15);
+  await orderStore.fetchClosedOrders(closedPage.value, 15, onlyMy.value);
+}
+
+function setOnlyMy(value: boolean) {
+  if (onlyMy.value === value) return;
+  onlyMy.value = value;
+  closedPage.value = 0;
+  loadData();
 }
 
 function nextPage() {

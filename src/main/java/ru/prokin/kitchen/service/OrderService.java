@@ -39,8 +39,14 @@ public class OrderService {
     }
 
     public Page<OrderResponse> getClosedOrders(Pageable pageable) {
-        return orderRepo.findByIsClosedTrueOrderByIdDesc(pageable)
-                .map(this::mapToOrderResponse);
+        return getClosedOrders(pageable, false, null);
+    }
+
+    public Page<OrderResponse> getClosedOrders(Pageable pageable, boolean onlyMy, User currentUser) {
+        Page<Order> page = (onlyMy && currentUser != null && currentUser.getId() != null)
+                ? orderRepo.findClosedOrdersByParticipant(currentUser.getId(), pageable)
+                : orderRepo.findByIsClosedTrueOrderByIdDesc(pageable);
+        return page.map(this::mapToOrderResponse);
     }
 
     public Order getOrderEntity(Long id) {

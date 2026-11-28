@@ -15,8 +15,10 @@ import ru.prokin.kitchen.dto.CreateOrderRequest;
 import ru.prokin.kitchen.entity.Order;
 import ru.prokin.kitchen.entity.Restaurant;
 import ru.prokin.kitchen.entity.User;
+import ru.prokin.kitchen.entity.UserOrder;
 import ru.prokin.kitchen.repository.OrderRepository;
 import ru.prokin.kitchen.repository.RestaurantRepository;
+import ru.prokin.kitchen.repository.UserOrderRepository;
 import ru.prokin.kitchen.repository.UserRepository;
 import ru.prokin.kitchen.security.JwtTokenProvider;
 import ru.prokin.kitchen.service.TelegramService;
@@ -52,6 +54,9 @@ class OrderControllerTest {
 
     @Autowired
     private OrderRepository orderRepository;
+
+    @Autowired
+    private UserOrderRepository userOrderRepository;
 
     @MockitoBean
     private TelegramService telegramService;
@@ -167,6 +172,63 @@ class OrderControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void testGetClosedOrders_FilterOnlyMy() throws Exception {
+        User otherUser = new User();
+        otherUser.setUsername("other_history_user");
+        otherUser.setFullName("Other User");
+        otherUser.setPassword("password123");
+        otherUser = userRepository.save(otherUser);
+
+        Order participatedOrder = new Order();
+        participatedOrder.setRestaurant(testRestaurant);
+        participatedOrder.setCreatedBy(otherUser);
+        participatedOrder.setDeadlineTime(LocalDateTime.now().minusHours(1));
+        participatedOrder.setAcceptingOrders(false);
+        participatedOrder.setClosed(true);
+        participatedOrder = orderRepository.save(participatedOrder);
+
+        UserOrder myItem = new UserOrder();
+        myItem.setOrder(participatedOrder);
+        myItem.setUser(testUser);
+        myItem.setItemDescription("California Roll");
+        myItem.setPrice(new BigDecimal("450.00"));
+        userOrderRepository.save(myItem);
+
+        Order otherOrder = new Order();
+        otherOrder.setRestaurant(testRestaurant);
+        otherOrder.setCreatedBy(otherUser);
+        otherOrder.setDeadlineTime(LocalDateTime.now().minusHours(2));
+        otherOrder.setAcceptingOrders(false);
+        otherOrder.setClosed(true);
+        otherOrder = orderRepository.save(otherOrder);
+
+        UserOrder otherItem = new UserOrder();
+        otherItem.setOrder(otherOrder);
+        otherItem.setUser(otherUser);
+        otherItem.setItemDescription("Miso Soup");
+        otherItem.setPrice(new BigDecimal("200.00"));
+        userOrderRepository.save(otherItem);
+
+        // onlyMy=true -> only participatedOrder
+        mockMvc.perform(get("/api/v1/orders/closed")
+                        .param("onlyMy", "true")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id", equalTo(participatedOrder.getId().intValue())));
+
+        // onlyMy=false -> includes both orders
+        mockMvc.perform(get("/api/v1/orders/closed")
+                        .param("onlyMy", "false")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id", hasItems(
+                        participatedOrder.getId().intValue(),
+                        otherOrder.getId().intValue()
+                )));
     }
 
     @Test

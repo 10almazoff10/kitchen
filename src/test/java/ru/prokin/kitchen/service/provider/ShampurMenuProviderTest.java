@@ -39,7 +39,7 @@ class ShampurMenuProviderTest {
                 <div class="sect nav__anchor" data-id="101">
                   <h2 class="sect__title">Шашлык</h2>
                   <div class="sect__dishes">
-                    <div class="ddish ddish--with-photo" data-id="4187" data-modifier-refs="m_weight,m_options" id="dish4187">
+                    <div class="ddish ddish--with-photo" data-id="4187" data-modifier-refs="m_weight,m_options,m_placement,m_placement_renamed" id="dish4187">
                       <div class="ddish__photos">
                         <img src="data:," alt="Свинина Шея 1" data-src="https://cdn-ru20.foodpicasso.com/sample_meat.png" class="ddish__photo">
                       </div>
@@ -84,6 +84,26 @@ class ShampurMenuProviderTest {
                     "options": [
                       {"id": "opt1", "name": "- Без лука", "prices": [{"price": 0}]},
                       {"id": "opt2", "name": "- Завернуть в фольгу", "price": 200000}
+                    ]
+                  },
+                  "m_placement": {
+                    "title": "Размещение:",
+                    "type": "many_many",
+                    "min": 1,
+                    "max": 1,
+                    "options": [
+                      {"id": 3896, "name": "- В ЗАЛЕ", "price": 0},
+                      {"id": 3939, "name": "- С СОБОЙ", "price": 0}
+                    ]
+                  },
+                  "m_placement_renamed": {
+                    "title": "Способ подачи",
+                    "type": "many_many",
+                    "min": 1,
+                    "max": 1,
+                    "options": [
+                      {"id": 4001, "name": "В ресторане", "price": 0},
+                      {"id": 4002, "name": "С собой", "price": 0}
                     ]
                   }
                 }
@@ -133,5 +153,12 @@ class ShampurMenuProviderTest {
         assertNotNull(first.getTitle());
         assertNotNull(first.getPrice());
         assertNotNull(first.getCategory());
+
+        // Проверяем, что служебная группа «Размещение: В зале / С собой» полностью отфильтрована
+        boolean hasPlacementGroup = items.stream()
+                .filter(i -> i.getOptionCategories() != null)
+                .flatMap(i -> i.getOptionCategories().stream())
+                .anyMatch(c -> c.getName() != null && c.getName().toLowerCase().contains("размещен"));
+        assertFalse(hasPlacementGroup, "Группа 'Размещение' не должна попадать в опции блюд");
     }
 }

@@ -15,6 +15,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByIsClosedFalseOrderByIdDesc();
     Page<Order> findByIsClosedTrueOrderByIdDesc(Pageable pageable);
 
+    @Query("SELECT o FROM Order o WHERE o.isClosed = true AND EXISTS (SELECT 1 FROM UserOrder uo WHERE uo.order = o AND uo.user.id = :userId)")
+    Page<Order> findClosedOrdersByParticipant(@Param("userId") Long userId, Pageable pageable);
+
     @Query("SELECT o FROM Order o WHERE o.deadlineTime <= :time AND o.isClosed = false")
     List<Order> findOrdersByDeadlineBefore(@Param("time") LocalDateTime time);
 

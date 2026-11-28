@@ -26,6 +26,7 @@ public class OrderItemResponse {
     private boolean isPaid;
     private boolean isPaidVerified;
     private LocalDateTime createdDate;
+    private LocalDateTime orderDeadlineTime;
     private Integer rating;
     private String externalData;
 
@@ -82,6 +83,7 @@ public class OrderItemResponse {
                 .isPaid(item.isPaid())
                 .isPaidVerified(item.isPaidVerified())
                 .createdDate(item.getCreatedDate())
+                .orderDeadlineTime(item.getOrder() != null ? item.getOrder().getDeadlineTime() : null)
                 .rating(item.getRating())
                 .externalData(item.getExternalData())
                 .build();

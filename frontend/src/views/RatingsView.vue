@@ -133,7 +133,7 @@
               <div class="flex items-center gap-2">
                 <Coins class="w-4 h-4 text-[#274eac] dark:text-blue-400" />
                 <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {{ activePeriod === 'month' ? 'Топ по сумме за месяц' : 'Топ по сумме за всё время' }}
+                  {{ activePeriod === 'month' ? 'Топ-10 по сумме за месяц' : 'Топ-10 по сумме за всё время' }}
                 </h3>
               </div>
             </div>
@@ -200,7 +200,7 @@
               <div class="flex items-center gap-2">
                 <ShoppingBag class="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {{ activePeriod === 'month' ? 'Топ по заказам за месяц' : 'Топ по заказам за всё время' }}
+                  {{ activePeriod === 'month' ? 'Топ-10 по заказам за месяц' : 'Топ-10 по заказам за всё время' }}
                 </h3>
               </div>
             </div>
